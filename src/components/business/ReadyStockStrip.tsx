@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { productThumbUrl } from '@/lib/product-images'
+import { productLabel } from '@/lib/product-label'
 import clsx from '@/lib/clsx'
 import type { ReadyStockItem } from '@/lib/services/products'
 import { Card } from '@/components/ui/Card'
@@ -50,8 +51,8 @@ export function ReadyStockStrip({ items }: { items: ReadyStockItem[] }) {
                   )}
                 </span>
                 <span className="block px-3 pt-2">
-                  <span className="line-clamp-2 block text-sm font-medium leading-snug text-ink">{item.name}</span>
-                  <span className="block truncate text-xs text-ink-muted">{item.category ?? ' '}</span>
+                  <span className="line-clamp-2 block text-sm font-medium leading-snug text-ink">{productLabel(item).title}</span>
+                  <span className="block truncate text-xs text-ink-muted">{productLabel(item).subtitle ?? ' '}</span>
                 </span>
               </Link>
               <div className="mt-auto flex justify-center px-2 pb-2 pt-1">

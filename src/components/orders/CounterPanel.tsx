@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { productLabel, productLabelInline } from '@/lib/product-label'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import clsx from '@/lib/clsx'
@@ -198,7 +199,7 @@ function WalkIn({ products, money, onDone }: { products: CounterProduct[]; money
             {lines.map((l) => (
               <li key={l.product.id} className="flex items-center gap-3 py-2">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-ink">{l.product.name}</span>
+                  <span className="block truncate text-sm font-medium text-ink">{productLabelInline(l.product)}</span>
                   <span className="block text-xs text-ink-muted">{money(l.product.price)} each</span>
                 </span>
                 <Stepper quantity={l.quantity} name={l.product.name} onChange={(d) => change(l.product.id, d)} />
@@ -279,7 +280,7 @@ function WalkIn({ products, money, onDone }: { products: CounterProduct[]; money
               <button
                 type="button"
                 onClick={() => change(p.id, 1)}
-                aria-label={`Add ${p.name}, ${money(p.price)}${inCart ? `, ${inCart} in sale` : ''}`}
+                aria-label={`Add ${productLabelInline(p)}, ${money(p.price)}${inCart ? `, ${inCart} in sale` : ''}`}
                 className={clsx(
                   'relative flex h-full w-full flex-col overflow-hidden rounded-card border bg-base-card text-left shadow-card transition-transform active:scale-[0.97]',
                   inCart ? 'border-raspberry ring-2 ring-raspberry/30' : 'border-raspberry/15',
@@ -295,7 +296,8 @@ function WalkIn({ products, money, onDone }: { products: CounterProduct[]; money
                   )}
                 </span>
                 <span className="flex flex-1 flex-col gap-1 p-2.5">
-                  <span className="line-clamp-2 text-sm font-medium leading-tight text-ink">{p.name}</span>
+                  <span className="line-clamp-2 text-sm font-semibold leading-tight text-ink">{productLabel(p).title}</span>
+                  {productLabel(p).subtitle && <span className="line-clamp-1 text-xs text-ink-muted">{productLabel(p).subtitle}</span>}
                   <span className="mt-auto flex items-center justify-between gap-1">
                     <span className="text-sm font-semibold text-ink">{money(p.price)}</span>
                     <span

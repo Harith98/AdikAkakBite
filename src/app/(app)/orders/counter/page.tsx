@@ -3,6 +3,7 @@ import { getCurrentBusinessContext } from '@/lib/services/current-business'
 import { getOrders } from '@/lib/services/orders'
 import { getProducts } from '@/lib/services/products'
 import { productThumbUrl } from '@/lib/product-images'
+import { compareByCategory } from '@/lib/product-label'
 import { getBusinessNow } from '@/lib/time'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { CounterPanel, type CounterOrder, type CounterProduct } from '@/components/orders/CounterPanel'
@@ -20,8 +21,8 @@ export default async function CounterPage({ searchParams }: { searchParams: { ta
 
   const counterProducts: CounterProduct[] = products
     .filter((p) => p.isActive)
-    // Ready stock on hand first (that's what walks out the door), then the rest by name.
-    .sort((a, b) => Number((b.readyStock ?? 0) > 0) - Number((a.readyStock ?? 0) > 0) || a.name.localeCompare(b.name))
+    // Ready stock on hand first (that's what walks out the door), then by kind of cake and name.
+    .sort((a, b) => Number((b.readyStock ?? 0) > 0) - Number((a.readyStock ?? 0) > 0) || compareByCategory(a, b))
     .map((p) => ({
       id: p.id,
       name: p.name,

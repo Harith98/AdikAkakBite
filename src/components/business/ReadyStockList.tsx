@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { productThumbUrl } from '@/lib/product-images'
+import { productLabel } from '@/lib/product-label'
 import clsx from '@/lib/clsx'
 import { readyStockLabel } from '@/lib/calc/products'
 import type { ReadyStockItem } from '@/lib/services/products'
@@ -64,8 +65,8 @@ export function ReadyStockList({ items, title = 'Ready stock', limit, wide = fal
                   </span>
                 )}
                 <span className="min-w-0 flex-1 leading-snug">
-                  <span className={clsx('block text-sm font-medium', available ? 'text-ink' : 'text-ink-muted')}>{item.name}</span>
-                  {item.category && <span className="block text-xs text-ink-muted">{item.category}</span>}
+                  <span className={clsx('block text-sm font-medium', available ? 'text-ink' : 'text-ink-muted')}>{productLabel(item).title}</span>
+                  {productLabel(item).subtitle && <span className="block text-xs text-ink-muted">{productLabel(item).subtitle}</span>}
                   {!available && <span className="block text-xs font-medium text-clay-dark">{readyStockLabel(item.readyStock)}</span>}
                 </span>
               </Link>

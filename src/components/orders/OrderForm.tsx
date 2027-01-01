@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { compareByCategory, productLabelInline } from '@/lib/product-label'
 import { useFormState, useFormStatus } from 'react-dom'
 import { Button } from '@/components/ui/Button'
 import { calculateOrderTotals } from '@/lib/calc/orders'
@@ -195,10 +196,9 @@ export function OrderForm({
                 className={input}
               >
                 <option value="">Custom item</option>
-                {products.map((p) => (
+                {[...products].sort(compareByCategory).map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.category ? ` (${p.category})` : ''} — {formatMoney(p.price, currency)}
+                    {productLabelInline(p)} — {formatMoney(p.price, currency)}
                     {p.readyStock != null ? ` · ${readyStockLabel(p.readyStock)}` : ''}
                   </option>
                 ))}

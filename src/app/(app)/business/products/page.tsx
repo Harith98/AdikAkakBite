@@ -1,5 +1,6 @@
 import { PageHeader } from '@/components/ui/PageHeader'
 import { productThumbUrl } from '@/lib/product-images'
+import { productLabel } from '@/lib/product-label'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentBusinessContext } from '@/lib/services/current-business'
@@ -198,8 +199,8 @@ function ProductTile({ product: p, money, costOutdated }: { product: ProductView
           )}
         </span>
         <span className="flex flex-1 flex-col p-3">
-          <span className="line-clamp-2 text-sm font-medium leading-snug text-ink">{p.name}</span>
-          {p.category && <span className="truncate text-xs text-ink-muted">{p.category}</span>}
+          <span className="line-clamp-2 text-sm font-medium leading-snug text-ink">{productLabel(p).title}</span>
+          {productLabel(p).subtitle && <span className="truncate text-xs text-ink-muted">{productLabel(p).subtitle}</span>}
           <span className="mt-auto flex items-baseline justify-between gap-2 pt-2">
             <span className="font-display text-lg text-ink">{money(p.sellingPrice)}</span>
             {p.grossMargin !== null && (

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { productThumbUrl } from '@/lib/product-images'
+import { productLabel } from '@/lib/product-label'
 import { BackLink } from '@/components/ui/PageHeader'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -59,8 +60,8 @@ export default async function ProductPage({ params, searchParams }: { params: { 
             </span>
           )}
           <div className="min-w-0">
-            <p className="break-words font-display text-3xl leading-tight text-ink">{product.name}</p>
-            {product.category && <p className="text-sm text-ink-muted">{product.category}</p>}
+            <p className="break-words font-display text-3xl leading-tight text-ink">{productLabel(product).title}</p>
+            {productLabel(product).subtitle && <p className="text-base text-ink-muted">{productLabel(product).subtitle}</p>}
           </div>
         </div>
         {/* At a glance, whichever tab is open. */}
