@@ -8,6 +8,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { useConfirm, useToast } from '@/components/ui/Feedback'
+import { successFeedback } from '@/lib/haptics'
 import { shoppingListMessage, type ExtraShoppingItem, type ShoppingItem } from '@/lib/inventory-ui'
 import { addShoppingItem, clearShoppingList, removeShoppingItem } from '@/app/(app)/business/inventory/actions'
 
@@ -68,6 +69,7 @@ export function ShoppingList({ low, extras: initialExtras, shopName, suggestions
       setError(result.error ?? 'Could not save.')
       return
     }
+    successFeedback()
     setExtras((prev) => [...prev, result.item!])
     setName('')
     setAmount('')

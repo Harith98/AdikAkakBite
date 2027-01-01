@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { useFormState, useFormStatus } from 'react-dom'
 import { Button } from '@/components/ui/Button'
 import { logTransaction, type LogTransactionState } from '@/app/(app)/business/inventory/actions'
+import { useSuccessToast } from '@/components/ui/Feedback'
 
 const initialState: LogTransactionState = { error: null, nonce: 0 }
 const input = 'h-11 w-full rounded-card border border-ink/15 bg-base px-3 text-sm outline-none focus:border-raspberry'
@@ -19,6 +20,8 @@ export function TransactionForm({ itemId, unit }: { itemId: string; unit: string
   const action = logTransaction.bind(null, itemId)
   const [state, formAction] = useFormState(action, initialState)
   const formRef = useRef<HTMLFormElement>(null)
+  // Toast + buzz when a purchase, usage, waste or count is recorded.
+  useSuccessToast(state, 'Recorded')
 
   useEffect(() => {
     if (state.nonce !== 0) formRef.current?.reset()

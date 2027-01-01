@@ -23,6 +23,7 @@ import { saveRecipe, applyRecipeCost } from '@/app/(app)/business/products/actio
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { useConfirm } from '@/components/ui/Feedback'
+import { successFeedback } from '@/lib/haptics'
 
 const input = 'h-11 w-full rounded-card border border-ink/15 bg-base px-3 text-sm outline-none focus:border-raspberry'
 
@@ -194,6 +195,7 @@ export function RecipeCard({ productId, recipe, currency, ingredientCost, tracks
       setMessage({ ok: false, text: result.error })
       return
     }
+    successFeedback()
     setMessage({ ok: true, text: 'Recipe saved.' })
     router.refresh()
   }
@@ -365,7 +367,7 @@ export function RecipeCard({ productId, recipe, currency, ingredientCost, tracks
             </div>
           )}
 
-          <Button type="button" onClick={save} disabled={busy || !dirty}>
+          <Button type="button" haptic onClick={save} disabled={busy || !dirty}>
             {busy ? 'Saving…' : dirty ? 'Save recipe' : 'Recipe saved'}
           </Button>
         </div>

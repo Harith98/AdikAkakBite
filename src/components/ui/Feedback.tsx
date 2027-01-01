@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from 'react'
 import clsx from '@/lib/clsx'
-import { tapFeedback } from '@/lib/haptics'
+import { errorFeedback, successFeedback } from '@/lib/haptics'
 import { Button } from './Button'
 
 /**
@@ -50,7 +50,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((message: string, tone: ToastTone = 'success') => {
     if (timer.current) clearTimeout(timer.current)
     setToastState({ id: Date.now(), message, tone })
-    if (tone === 'success') tapFeedback()
+    if (tone === 'success') successFeedback()
+    if (tone === 'error') errorFeedback()
     timer.current = setTimeout(() => setToastState(null), tone === 'error' ? 4000 : 2400)
   }, [])
 
@@ -168,6 +169,10 @@ export function useSuccessToast(state: { error: string | null; nonce: number }, 
     if (state.nonce !== 0 && state.nonce !== shown.current && !state.error) toast(message)
     shown.current = state.nonce
   }, [state.nonce, state.error, message, toast])
+  // A failed save buzzes too, so a mistake isn't missed with the phone in one hand.
+  useEffect(() => {
+    if (state.error) errorFeedback()
+  }, [state])
 }
 
 /**

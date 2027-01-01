@@ -1,5 +1,6 @@
 import { type ButtonHTMLAttributes, forwardRef } from 'react'
 import clsx from '@/lib/clsx'
+import { tapFeedback } from '@/lib/haptics'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success'
 type Size = 'md' | 'lg'
@@ -9,6 +10,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: Size
   /** Saving: shows a small spinner and blocks a second tap. */
   loading?: boolean
+  /** A small buzz on tap. On by default for submit buttons. */
+  haptic?: boolean
 }
 
 const variantStyles: Record<Variant, string> = {
@@ -36,7 +39,7 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'primary', size = 'md', loading = false, className, disabled, children, ...props },
+  { variant = 'primary', size = 'md', loading = false, haptic, className, disabled, children, onClick, ...props },
   ref
 ) {
   return (
@@ -55,6 +58,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         className
       )}
       {...props}
+      onClick={(e) => {
+        if (haptic ?? props.type === 'submit') tapFeedback()
+        onClick?.(e)
+      }}
     >
       {loading && <Spinner />}
       {children}
