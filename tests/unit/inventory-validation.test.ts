@@ -50,3 +50,14 @@ describe('parseTransactionForm', () => {
     expect(r.ok && r.value.transactionDate === '2026-09-01').toBe(true)
   })
 })
+
+describe('reorder alert switch', () => {
+  it('is on unless the form says it was unticked', () => {
+    const on = parseInventoryItemForm(form(validItem))
+    expect(on.ok && on.value.reorderAlert).toBe(true)
+    const ticked = parseInventoryItemForm(form({ ...validItem, reorderAlertField: '1', reorderAlert: 'on' }))
+    expect(ticked.ok && ticked.value.reorderAlert).toBe(true)
+    const unticked = parseInventoryItemForm(form({ ...validItem, reorderAlertField: '1' }))
+    expect(unticked.ok && unticked.value.reorderAlert).toBe(false)
+  })
+})

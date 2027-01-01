@@ -5,12 +5,13 @@ import { createClient } from '@/lib/supabase/server'
 import { getCurrentBusinessContext } from '@/lib/services/current-business'
 import { getInventoryItems, type InventoryItemView } from '@/lib/services/inventory'
 import { formatMoney } from '@/lib/constants'
-import { ingredientEmoji, shoppingListMessage, STATUS_ORDER, stockFill, suggestedBuy } from '@/lib/inventory-ui'
+import { ingredientEmoji, STATUS_ORDER, stockFill, suggestedBuy } from '@/lib/inventory-ui'
+import { isMissingTable } from '@/lib/services/db-helpers'
+import { ShoppingList } from '@/components/business/ShoppingList'
 import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { LinkButton } from '@/components/ui/LinkButton'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { SectionLabel } from '@/components/ui/SectionLabel'
 import { InventoryStatusBadge } from '@/components/business/InventoryStatusBadge'
 import { ProductSearchBox } from '@/components/business/ProductSearchBox'
 
@@ -37,7 +38,14 @@ const num = (n: number) => String(Math.round(Number(n) * 1000) / 1000)
 
 export default async function InventoryPage({ searchParams }: { searchParams: { view?: string; q?: string } }) {
   const { business, settings } = await getCurrentBusinessContext()
-  const items = await getInventoryItems(createClient(), business.id)
+  const supabase = createClient()
+  const [items, extrasRes] = await Promise.all([
+    getInventoryItems(supabase, business.id),
+    supabase.from('shopping_list_items').select('id, name, amount').eq('business_id', business.id).order('created_at', { ascending: true }),
+  ])
+  // No table yet = the database update hasn't been run: the list still shows what's low.
+  const shoppingAvailable = !isMissingTable(extrasRes.error)
+  const extras = extrasRes.data ?? []
   const money = (n: number) => formatMoney(n, settings.currency)
 
   const toBuy = items.filter((i) => needsReorder(i.status)).sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status])
@@ -57,10 +65,6 @@ export default async function InventoryPage({ searchParams }: { searchParams: { 
     const qs = params.toString()
     return qs ? `/business/inventory?${qs}` : '/business/inventory'
   }
-  const shoppingText = shoppingListMessage(
-    toBuy.map((i) => ({ name: i.name, unit: i.unit, quantity: Number(i.current_quantity), reorderLevel: Number(i.reorder_level) })),
-    business.name
-  )
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -97,47 +101,26 @@ export default async function InventoryPage({ searchParams }: { searchParams: { 
             <Stat emoji="💰" label="Stock value" value={money(stockValue)} tone="bg-amber-soft" small />
           </div>
 
-          {toBuy.length > 0 && (
-            <Card className="!border-clay/30 !bg-clay-soft/40">
-              <div className="flex items-baseline justify-between gap-3">
-                <SectionLabel icon="🛒">Shopping list</SectionLabel>
-                <span className="text-xs text-ink-muted">enough for ~2× reorder level</span>
-              </div>
-              <ul className="mt-3 flex flex-col divide-y divide-clay/10">
-                {toBuy.map((i) => {
-                  const amount = suggestedBuy(Number(i.current_quantity), Number(i.reorder_level))
-                  return (
-                    <li key={i.id}>
-                      <Link href={`/business/inventory/${i.id}`} className="flex items-center gap-3 py-2">
-                        <span aria-hidden="true" className="text-xl">
-                          {ingredientEmoji(i.name, i.category)}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-ink">{i.name}</span>
-                          <span className={clsx('block text-xs', i.status === 'out_of_stock' ? 'font-medium text-clay-dark' : 'text-ink-muted')}>
-                            {i.status === 'out_of_stock' ? 'Out of stock' : `${num(Number(i.current_quantity))} ${i.unit} left`}
-                          </span>
-                        </span>
-                        {amount > 0 && (
-                          <span className="shrink-0 rounded-pill bg-white px-2.5 py-1 text-xs font-semibold text-clay-dark shadow-card">
-                            Buy {num(amount)} {i.unit}
-                          </span>
-                        )}
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-              <a
-                href={`https://wa.me/?text=${encodeURIComponent(shoppingText)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-pill bg-[#25D366] text-sm font-semibold text-white shadow-card transition-transform active:scale-[0.98]"
-              >
-                Send list on WhatsApp
-              </a>
-            </Card>
-          )}
+          <ShoppingList
+            low={toBuy.map((i) => {
+              const amount = suggestedBuy(Number(i.current_quantity), Number(i.reorder_level))
+              return {
+                id: i.id,
+                name: i.name,
+                unit: i.unit,
+                quantity: Number(i.current_quantity),
+                reorderLevel: Number(i.reorder_level),
+                emoji: ingredientEmoji(i.name, i.category),
+                outOfStock: i.status === 'out_of_stock',
+                leftLabel: i.status === 'out_of_stock' ? 'Out of stock' : `${num(Number(i.current_quantity))} ${i.unit} left`,
+                buyLabel: amount > 0 ? `Buy ${num(amount)} ${i.unit}` : '',
+              }
+            })}
+            extras={extras}
+            shopName={business.name}
+            suggestions={items.map((i) => i.name)}
+            available={shoppingAvailable}
+          />
 
           <div className="flex flex-col gap-2">
             <ProductSearchBox initial={searchParams.q ?? ''} placeholder="Search ingredients" />

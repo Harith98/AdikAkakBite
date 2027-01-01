@@ -333,6 +333,8 @@ create table inventory_items (
   supplier text,
   expiry_date date,
   notes text,
+  -- false = no low-stock notification or Today alert (still shows as To buy)
+  reorder_alert boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint inventory_items_non_negative check (current_quantity >= 0 and reorder_level >= 0)
@@ -354,17 +356,35 @@ create table inventory_transactions (
 comment on table inventory_transactions is 'Stock history: purchases, usage, waste and counts. Used by the inventory forecast.';
 
 -- Recipes: amount of each inventory item one BATCH of a product uses, in that
--- item's own unit (0.25 for 250 g if the item is stocked in kg).
+-- item's own unit (0.25 for 250 g if the item is stocked in kg). A line can
+-- belong to a layer (section), e.g. 'Sponge' or 'Cream cheese topping'; the
+-- same ingredient may appear once per layer.
 create table product_recipe_items (
   id uuid primary key default gen_random_uuid(),
   product_id uuid not null references products(id) on delete cascade,
   inventory_item_id uuid not null references inventory_items(id) on delete cascade,
   quantity numeric(12,3) not null,
+  section text not null default '',
+  position integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint product_recipe_items_quantity_positive check (quantity > 0),
-  constraint product_recipe_items_unique unique (product_id, inventory_item_id)
+  constraint product_recipe_items_section_length check (length(section) <= 40),
+  constraint product_recipe_items_unique unique (product_id, section, inventory_item_id)
 );
+comment on column product_recipe_items.section is 'Layer of the recipe this line belongs to, e.g. Sponge or Cream cheese topping. Empty = no layer.';
+
+-- Things to buy added by hand, sent on WhatsApp with the low-stock items.
+create table shopping_list_items (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references businesses(id) on delete cascade,
+  name text not null,
+  amount text,
+  created_at timestamptz not null default now(),
+  constraint shopping_list_items_name_length check (length(name) between 1 and 100),
+  constraint shopping_list_items_amount_length check (amount is null or length(amount) <= 40)
+);
+comment on table shopping_list_items is 'Things to buy added by hand (Inventory → Shopping list), sent on WhatsApp with the low-stock items.';
 
 -- ---- content, goals, daily closes, activity log ----------------------------
 
@@ -599,6 +619,8 @@ create index idx_daily_reviews_business_date on daily_reviews(business_id, revie
 create index idx_expenses_business_date on expenses(business_id, expense_date);
 
 create index idx_saved_captions_business on saved_captions(business_id);
+
+create index idx_shopping_list_items_business on shopping_list_items(business_id, created_at);
 
 create index idx_activity_logs_business_id on business_activity_logs(business_id, created_at desc);
 
@@ -1148,9 +1170,9 @@ begin
   end if;
 
   delete from product_recipe_items where product_id = p_product_id;
-  insert into product_recipe_items (product_id, inventory_item_id, quantity)
-  select p_product_id, (i ->> 'inventory_item_id')::uuid, (i ->> 'quantity')::numeric
-  from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) as i;
+  insert into product_recipe_items (product_id, inventory_item_id, quantity, section, position)
+  select p_product_id, (i ->> 'inventory_item_id')::uuid, (i ->> 'quantity')::numeric, coalesce(i ->> 'section', ''), n::integer
+  from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) with ordinality as t(i, n);
 end;
 $$;
 
@@ -1349,7 +1371,7 @@ returns integer
 language sql
 immutable
 as $$
-  select 10;
+  select 11;
 $$;
 
 revoke all on function schema_version() from public;
@@ -1713,6 +1735,12 @@ create policy "members can access their goals"
 alter table saved_captions enable row level security;
 create policy "members can access their saved captions"
   on saved_captions for all
+  using (is_business_member(business_id))
+  with check (is_business_member(business_id));
+
+alter table shopping_list_items enable row level security;
+create policy "members can access their shopping list"
+  on shopping_list_items for all
   using (is_business_member(business_id))
   with check (is_business_member(business_id));
 

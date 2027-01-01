@@ -50,6 +50,21 @@ export function InventoryItemForm({ item }: { item?: InventoryItemView }) {
             <input name="unitCost" inputMode="decimal" defaultValue={item ? String(item.unit_cost) : ''} className={input} />
           </label>
         </div>
+        <label className="flex items-start gap-3 rounded-card border border-ink/10 bg-base-soft p-3 text-sm">
+          <input type="hidden" name="reorderAlertField" value="1" />
+          <input
+            type="checkbox"
+            name="reorderAlert"
+            defaultChecked={item ? item.reorder_alert !== false : true}
+            className="mt-0.5 h-5 w-5 shrink-0 accent-raspberry"
+          />
+          <span>
+            <span className="block font-medium text-ink">🔔 Notify me at the reorder level</span>
+            <span className="block text-xs text-ink-muted">
+              Untick for things you don&apos;t want alerts for. It still shows under To buy on the Inventory page.
+            </span>
+          </span>
+        </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-ink">Supplier</span>

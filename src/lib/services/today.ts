@@ -88,7 +88,7 @@ export async function getTodayData(
       .order('required_time', { ascending: true, nullsFirst: false }),
     supabase
       .from('inventory_items')
-      .select('id, name, current_quantity, unit, reorder_level')
+      .select('*') // '*' so a database without reorder_alert yet still works
       .eq('business_id', businessId),
   ])
 
@@ -113,7 +113,8 @@ export async function getTodayData(
   // Inventory is a small table for a small business, so it is filtered here
   // rather than in SQL (PostgREST can't compare two columns of the same row).
   const inventoryAlerts: EngineInventoryAlert[] = inventoryRows
-    .filter((i) => needsReorder(getInventoryStatus(i.current_quantity, i.reorder_level)))
+    // Items with alerts switched off still show as To buy on Inventory, just not here.
+    .filter((i) => i.reorder_alert !== false && needsReorder(getInventoryStatus(i.current_quantity, i.reorder_level)))
     .map((i) => ({
       id: i.id,
       name: i.name,

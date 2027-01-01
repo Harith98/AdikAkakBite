@@ -50,3 +50,15 @@ export async function fetchAllPages<T>(
 export function isMissingFunction(error: { code?: string; message: string } | null | undefined): boolean {
   return Boolean(error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message)))
 }
+
+/** True when a column or table doesn't exist yet (its update file hasn't been run). */
+export function isMissingColumn(error: { code?: string; message: string } | null | undefined): boolean {
+  return Boolean(
+    error && (error.code === '42703' || error.code === 'PGRST204' || /column .* does not exist|could not find the .* column/i.test(error.message))
+  )
+}
+
+/** True when a table doesn't exist yet (its update file hasn't been run). */
+export function isMissingTable(error: { code?: string; message: string } | null | undefined): boolean {
+  return Boolean(error && (error.code === '42P01' || error.code === 'PGRST205' || /relation .* does not exist|could not find the table/i.test(error.message)))
+}

@@ -13,6 +13,8 @@ export interface StockSnapshotItem {
   unit: string
   current_quantity: number
   reorder_level: number
+  /** false = this item doesn't send low-stock alerts. Missing (older database) = on. */
+  reorder_alert?: boolean
 }
 
 export type StockSnapshot = Map<string, StockSnapshotItem>
@@ -21,7 +23,7 @@ export type StockSnapshot = Map<string, StockSnapshotItem>
 export async function snapshotStock(supabase: any, businessId: string): Promise<StockSnapshot> {
   const { data } = await supabase
     .from('inventory_items')
-    .select('id, name, unit, current_quantity, reorder_level')
+    .select('*') // '*' so a database without reorder_alert yet still works
     .eq('business_id', businessId)
   return new Map(((data ?? []) as StockSnapshotItem[]).map((i) => [i.id, i]))
 }
@@ -30,7 +32,7 @@ export async function alertNewlyLowStock(businessId: string, before: StockSnapsh
   const messages = []
   for (const [id, now] of Array.from(after)) {
     const was = before.get(id)
-    if (!was) continue
+    if (!was || now.reorder_alert === false) continue
     const statusBefore = getInventoryStatus(Number(was.current_quantity), Number(was.reorder_level))
     const statusNow = getInventoryStatus(Number(now.current_quantity), Number(now.reorder_level))
     if (shouldAlertLowStock(statusBefore, statusNow)) {

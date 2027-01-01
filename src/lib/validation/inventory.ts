@@ -10,6 +10,8 @@ export interface ParsedInventoryItem {
   supplier: string | null
   expiryDate: string | null
   notes: string | null
+  /** Notify (and show on Today) when it reaches the reorder level. */
+  reorderAlert: boolean
 }
 
 const MAX_QTY = 1_000_000
@@ -62,6 +64,8 @@ export function parseInventoryItemForm(form: FormSource): ParseResult<ParsedInve
       supplier: supplier || null,
       expiryDate: expiryDate || null,
       notes: notes || null,
+      // An unticked checkbox sends nothing, so the form also sends reorderAlertField; without it (older forms) alerts stay on.
+      reorderAlert: str(form, 'reorderAlertField') ? str(form, 'reorderAlert') === 'on' : true,
     },
   }
 }

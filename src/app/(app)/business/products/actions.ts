@@ -7,7 +7,7 @@ import { getActionContext } from '@/lib/services/action-context'
 import { parseProductForm } from '@/lib/validation/products'
 import { PRODUCT_IMAGE_BUCKET, productImagePath, productThumbUrl } from '@/lib/product-images'
 import { isMissingFunction } from '@/lib/services/db-helpers'
-import { recipeCostPerUnit } from '@/lib/calc/recipes'
+import { cleanSection, recipeCostPerUnit } from '@/lib/calc/recipes'
 import { getRecipe } from '@/lib/services/recipes'
 import { alertNewlyLowStock, snapshotStock } from '@/lib/notifications/low-stock'
 import { getBusinessNow } from '@/lib/time'
@@ -247,9 +247,11 @@ export interface RecipeLineInput {
   inventoryItemId: string
   /** Amount one batch uses, in the item's unit. */
   quantity: number
+  /** Layer, e.g. "Sponge" or "Cream cheese topping". '' or missing = no layer. */
+  section?: string
 }
 
-const MAX_RECIPE_LINES = 40
+const MAX_RECIPE_LINES = 60
 const MAX_YIELD = 10_000
 
 /** Replaces a product's recipe: how many units a batch makes and what it uses. */
@@ -264,9 +266,12 @@ export async function saveRecipe(productId: string, recipeYield: number, lines: 
     if (!Number.isFinite(line.quantity) || line.quantity <= 0 || line.quantity > 1_000_000) {
       return { error: 'Every ingredient needs an amount above 0.' }
     }
+    if (line.section !== undefined && (typeof line.section !== 'string' || line.section.length > 200)) return { error: 'A layer name is too long.' }
   }
-  const ids = lines.map((l) => l.inventoryItemId)
-  if (new Set(ids).size !== ids.length) return { error: 'Each ingredient can only be listed once. Combine the amounts.' }
+  const sections = lines.map((l) => cleanSection(l.section ?? ''))
+  const keys = lines.map((l, i) => `${sections[i]!.toLowerCase()}|${l.inventoryItemId}`)
+  if (new Set(keys).size !== keys.length) return { error: 'Each ingredient can only be listed once per layer. Combine the amounts.' }
+  const ids = Array.from(new Set(lines.map((l) => l.inventoryItemId)))
 
   const ctx = await getActionContext()
   if (!ctx.ok) return { error: ctx.error }
@@ -280,7 +285,7 @@ export async function saveRecipe(productId: string, recipeYield: number, lines: 
     if ((items ?? []).length !== ids.length) return { error: 'One of the ingredients no longer exists. Reload and try again.' }
   }
 
-  const recipeRows = lines.map((l) => ({ inventory_item_id: l.inventoryItemId, quantity: Math.round(l.quantity * 1000) / 1000 }))
+  const recipeRows = lines.map((l, i) => ({ inventory_item_id: l.inventoryItemId, quantity: Math.round(l.quantity * 1000) / 1000, section: sections[i]! }))
   // Batch size and ingredients in ONE transaction: a failure never loses the recipe.
   const { error: saveError } = await supabase.rpc('save_recipe', {
     p_product_id: productId,
@@ -288,8 +293,17 @@ export async function saveRecipe(productId: string, recipeYield: number, lines: 
     p_yield: recipeYield,
     p_items: recipeRows,
   })
-  if (saveError && !isMissingFunction(saveError)) return { error: saveError.message }
+  if (saveError && !isMissingFunction(saveError)) {
+    // An older save_recipe() ignores sections, so an ingredient in two layers breaks its unique rule.
+    if (/product_recipe_items_unique/.test(saveError.message)) {
+      return { error: 'Recipe layers need the latest database update (supabase/updates/2027-01-01_recipe_layers_shopping_list.sql).' }
+    }
+    return { error: saveError.message }
+  }
   if (saveError) {
+    if (sections.some(Boolean)) {
+      return { error: 'Recipe layers need the latest database update (supabase/updates/2027-01-01_recipe_layers_shopping_list.sql).' }
+    }
     // Database not updated yet (2026-10-30_atomic_saves.sql): step by step.
     const { data: before, error: beforeError } = await supabase.from('product_recipe_items').select('inventory_item_id, quantity').eq('product_id', productId)
     if (beforeError) return { error: beforeError.message }
@@ -298,7 +312,9 @@ export async function saveRecipe(productId: string, recipeYield: number, lines: 
     const { error: clearError } = await supabase.from('product_recipe_items').delete().eq('product_id', productId)
     if (clearError) return { error: clearError.message }
     if (recipeRows.length > 0) {
-      const { error: insertError } = await supabase.from('product_recipe_items').insert(recipeRows.map((r) => ({ product_id: productId, ...r })))
+      const { error: insertError } = await supabase
+        .from('product_recipe_items')
+        .insert(recipeRows.map((r) => ({ product_id: productId, inventory_item_id: r.inventory_item_id, quantity: r.quantity })))
       if (insertError) {
         // Put the old recipe back rather than leave it empty.
         if ((before ?? []).length > 0) await supabase.from('product_recipe_items').insert((before ?? []).map((r: { inventory_item_id: string; quantity: number }) => ({ product_id: productId, ...r })))
@@ -313,7 +329,7 @@ export async function saveRecipe(productId: string, recipeYield: number, lines: 
     action: 'recipe_saved',
     entity_type: 'product',
     entity_id: productId,
-    metadata: { yield: recipeYield, ingredients: lines.length },
+    metadata: { yield: recipeYield, ingredients: lines.length, layers: new Set(sections.filter(Boolean)).size },
   })
   revalidatePath('/business/products', 'layout')
   return { error: null }

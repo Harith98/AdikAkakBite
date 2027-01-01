@@ -431,6 +431,7 @@ export interface Database {
           supplier: string | null
           expiry_date: string | null
           notes: string | null
+          reorder_alert: boolean
           created_at: string
           updated_at: string
         }
@@ -446,6 +447,7 @@ export interface Database {
           supplier?: string | null
           expiry_date?: string | null
           notes?: string | null
+          reorder_alert?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -584,6 +586,24 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['daily_reviews']['Insert']>
         Relationships: []
       }
+      shopping_list_items: {
+        Row: {
+          id: string
+          business_id: string
+          name: string
+          amount: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          name: string
+          amount?: string | null
+          created_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['shopping_list_items']['Insert']>
+        Relationships: []
+      }
       saved_captions: {
         Row: {
           id: string
@@ -712,6 +732,8 @@ export interface Database {
           product_id: string
           inventory_item_id: string
           quantity: number
+          section: string
+          position: number
           created_at: string
           updated_at: string
         }
@@ -720,6 +742,8 @@ export interface Database {
           product_id: string
           inventory_item_id: string
           quantity: number
+          section?: string
+          position?: number
           created_at?: string
           updated_at?: string
         }

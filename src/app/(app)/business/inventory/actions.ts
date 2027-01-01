@@ -10,6 +10,7 @@ import { UUID_PATTERN } from '@/lib/validation/common'
 import { getInventoryStatus } from '@/lib/calc/inventory'
 import { lowStockMessage, shouldAlertLowStock } from '@/lib/notifications/messages'
 import { notifyTeam } from '@/lib/notifications/push'
+import { isMissingColumn, isMissingTable } from '@/lib/services/db-helpers'
 
 export interface SaveItemState {
   error: string | null
@@ -34,23 +35,22 @@ export async function saveInventoryItem(_prev: SaveItemState, formData: FormData
   const { supabase, businessId, userId } = ctx
 
   if (!idRaw) {
-    const { data, error } = await supabase
-      .from('inventory_items')
-      .insert({
-        business_id: businessId,
-        name: item.name,
-        category: item.category,
-        unit: item.unit,
-        current_quantity: item.currentQuantity,
-        reorder_level: item.reorderLevel,
-        unit_cost: item.unitCost,
-        supplier: item.supplier,
-        expiry_date: item.expiryDate,
-        notes: item.notes,
-      })
-      .select('id')
-      .single()
-    if (error) return { error: error.message, nonce: 0 }
+    const row = {
+      business_id: businessId,
+      name: item.name,
+      category: item.category,
+      unit: item.unit,
+      current_quantity: item.currentQuantity,
+      reorder_level: item.reorderLevel,
+      unit_cost: item.unitCost,
+      supplier: item.supplier,
+      expiry_date: item.expiryDate,
+      notes: item.notes,
+    }
+    let { data, error } = await supabase.from('inventory_items').insert({ ...row, reorder_alert: item.reorderAlert }).select('id').single()
+    // Database not updated yet (2027-01-01_recipe_layers_shopping_list.sql): save without the alert switch.
+    if (isMissingColumn(error)) ({ data, error } = await supabase.from('inventory_items').insert(row).select('id').single())
+    if (error || !data) return { error: error?.message ?? 'Could not save the item.', nonce: 0 }
     await supabase.from('business_activity_logs').insert({
       business_id: businessId, user_id: userId, action: 'inventory_item_created', entity_type: 'inventory_item', entity_id: data.id,
     })
@@ -68,26 +68,24 @@ export async function saveInventoryItem(_prev: SaveItemState, formData: FormData
     .maybeSingle()
 
   // Editing never touches current_quantity — only a transaction does.
-  const { data: updated, error } = await supabase
-    .from('inventory_items')
-    .update({
-      name: item.name,
-      category: item.category,
-      unit: item.unit,
-      reorder_level: item.reorderLevel,
-      unit_cost: item.unitCost,
-      supplier: item.supplier,
-      expiry_date: item.expiryDate,
-      notes: item.notes,
-    })
-    .eq('id', idRaw)
-    .eq('business_id', businessId)
-    .select('id')
-    .maybeSingle()
+  const changes = {
+    name: item.name,
+    category: item.category,
+    unit: item.unit,
+    reorder_level: item.reorderLevel,
+    unit_cost: item.unitCost,
+    supplier: item.supplier,
+    expiry_date: item.expiryDate,
+    notes: item.notes,
+  }
+  const updateItem = (values: typeof changes & { reorder_alert?: boolean }) =>
+    supabase.from('inventory_items').update(values).eq('id', idRaw).eq('business_id', businessId).select('id').maybeSingle()
+  let { data: updated, error } = await updateItem({ ...changes, reorder_alert: item.reorderAlert })
+  if (isMissingColumn(error)) ({ data: updated, error } = await updateItem(changes))
   if (error) return { error: error.message, nonce: 0 }
   if (!updated) return { error: 'That item could not be found.', nonce: 0 }
 
-  if (before) {
+  if (before && item.reorderAlert) {
     await alertIfNowLow(businessId, idRaw, before, {
       name: item.name,
       unit: item.unit,
@@ -181,9 +179,76 @@ export async function logTransaction(itemId: string, _prev: LogTransactionState,
     metadata: { transaction_type: t.transactionType, quantity: t.quantity },
   })
 
-  await alertIfNowLow(businessId, itemId, item, { ...item, current_quantity: after.current_quantity })
+  // reorder_alert false = this item's alerts are switched off (missing on an older database = on).
+  if ((after as { reorder_alert?: boolean }).reorder_alert !== false) {
+    await alertIfNowLow(businessId, itemId, item, { ...item, current_quantity: after.current_quantity })
+  }
 
   revalidatePath('/business', 'layout')
   revalidatePath('/today')
   return { error: null, nonce: Date.now() }
+}
+
+// ---------------------------------------------------------------------------
+// Shopping list: things added by hand (shopping_list_items), shared by the team
+// ---------------------------------------------------------------------------
+
+const NOT_UPDATED = 'The shopping list needs the latest database update (supabase/updates/2027-01-01_recipe_layers_shopping_list.sql).'
+const MAX_SHOPPING_ITEMS = 100
+
+export interface ShoppingListResult {
+  error: string | null
+  item?: { id: string; name: string; amount: string | null }
+}
+
+/** Adds something to buy that isn't (or isn't yet) low in inventory, e.g. "Candles", "2 packs". */
+export async function addShoppingItem(nameRaw: string, amountRaw: string): Promise<ShoppingListResult> {
+  const name = String(nameRaw ?? '').replace(/\s+/g, ' ').trim()
+  const amount = String(amountRaw ?? '').replace(/\s+/g, ' ').trim()
+  if (!name) return { error: 'Write what to buy.' }
+  if (name.length > 100) return { error: 'Keep the name under 100 characters.' }
+  if (amount.length > 40) return { error: 'Keep the amount under 40 characters.' }
+
+  const ctx = await getActionContext()
+  if (!ctx.ok) return { error: ctx.error }
+  const { supabase, businessId } = ctx
+
+  const { count, error: countError } = await supabase
+    .from('shopping_list_items')
+    .select('id', { count: 'exact', head: true })
+    .eq('business_id', businessId)
+  if (isMissingTable(countError)) return { error: NOT_UPDATED }
+  if (countError) return { error: countError.message }
+  if ((count ?? 0) >= MAX_SHOPPING_ITEMS) return { error: `The list can hold ${MAX_SHOPPING_ITEMS} things. Clear some first.` }
+
+  const { data, error } = await supabase
+    .from('shopping_list_items')
+    .insert({ business_id: businessId, name, amount: amount || null })
+    .select('id, name, amount')
+    .single()
+  if (isMissingTable(error)) return { error: NOT_UPDATED }
+  if (error) return { error: error.message }
+  revalidatePath('/business/inventory')
+  return { error: null, item: data }
+}
+
+/** Takes one hand-added thing off the list (bought, or not needed). */
+export async function removeShoppingItem(id: string): Promise<ShoppingListResult> {
+  if (!UUID_PATTERN.test(id)) return { error: 'Invalid item.' }
+  const ctx = await getActionContext()
+  if (!ctx.ok) return { error: ctx.error }
+  const { error } = await ctx.supabase.from('shopping_list_items').delete().eq('id', id).eq('business_id', ctx.businessId)
+  if (error) return { error: isMissingTable(error) ? NOT_UPDATED : error.message }
+  revalidatePath('/business/inventory')
+  return { error: null }
+}
+
+/** Clears everything added by hand (after shopping). Low-stock items stay until they're restocked. */
+export async function clearShoppingList(): Promise<ShoppingListResult> {
+  const ctx = await getActionContext()
+  if (!ctx.ok) return { error: ctx.error }
+  const { error } = await ctx.supabase.from('shopping_list_items').delete().eq('business_id', ctx.businessId)
+  if (error) return { error: isMissingTable(error) ? NOT_UPDATED : error.message }
+  revalidatePath('/business/inventory')
+  return { error: null }
 }

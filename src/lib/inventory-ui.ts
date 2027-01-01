@@ -64,11 +64,18 @@ export interface ShoppingItem {
   reorderLevel: number
 }
 
-/** The shopping list as a WhatsApp message (to a supplier, or yourself). */
-export function shoppingListMessage(items: ShoppingItem[], shopName: string): string {
+/** Something added to the shopping list by hand, e.g. "Candles", "2 packs". */
+export interface ExtraShoppingItem {
+  name: string
+  amount: string | null
+}
+
+/** The shopping list as a WhatsApp message (to a supplier, or yourself): low stock first, then what was added by hand. */
+export function shoppingListMessage(items: ShoppingItem[], shopName: string, extras: ExtraShoppingItem[] = []): string {
   const lines = items.map((i) => {
     const amount = suggestedBuy(i.quantity, i.reorderLevel)
     return `- ${i.name}${amount > 0 ? `: ${amount} ${i.unit}` : ''}`
   })
-  return [`🛒 Senarai belian — ${shopName}`, '', ...lines].join('\n')
+  const extraLines = extras.map((e) => `- ${e.name.trim()}${e.amount?.trim() ? `: ${e.amount.trim()}` : ''}`)
+  return [`🛒 Senarai belian — ${shopName}`, '', ...lines, ...extraLines].join('\n')
 }

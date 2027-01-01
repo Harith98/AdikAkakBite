@@ -27,3 +27,13 @@ describe('inventory page helpers', () => {
     expect(msg).toBe('🛒 Senarai belian — Adikakak Bites\n\n- Butter: 2 kg')
   })
 })
+
+describe('shopping list with items added by hand', () => {
+  it('lists low stock first, then the added items with their amounts', () => {
+    const msg = shoppingListMessage([{ name: 'Butter', unit: 'kg', quantity: 0.3, reorderLevel: 1 }], 'Adikakak Bites', [
+      { name: 'Candles', amount: '2 packs' },
+      { name: ' Ribbon ', amount: null },
+    ])
+    expect(msg).toBe('🛒 Senarai belian — Adikakak Bites\n\n- Butter: 2 kg\n- Candles: 2 packs\n- Ribbon')
+  })
+})

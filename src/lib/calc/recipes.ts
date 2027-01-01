@@ -51,3 +51,49 @@ export function limitingIngredient(lines: RecipeLine[]): number | null {
   })
   return best
 }
+
+/** Longest layer name, e.g. "Cream cheese topping". */
+export const MAX_SECTION_LENGTH = 40
+
+/** Tidies a layer name: trimmed, single spaces, at most MAX_SECTION_LENGTH characters. */
+export function cleanSection(name: string): string {
+  return name.replace(/\s+/g, ' ').trim().slice(0, MAX_SECTION_LENGTH)
+}
+
+/**
+ * Lines grouped by layer, in the order each layer first appears. Lines with
+ * no layer ('') form their own group, wherever they first appear.
+ */
+export function groupBySection<T extends { section: string }>(lines: readonly T[]): { section: string; lines: T[] }[] {
+  const groups: { section: string; lines: T[] }[] = []
+  const byName = new Map<string, { section: string; lines: T[] }>()
+  for (const line of lines) {
+    const key = cleanSection(line.section).toLowerCase()
+    let group = byName.get(key)
+    if (!group) {
+      group = { section: cleanSection(line.section), lines: [] }
+      byName.set(key, group)
+      groups.push(group)
+    }
+    group.lines.push(line)
+  }
+  return groups
+}
+
+/** An amount scaled for a number of batches, kept to 3 decimals (what the database stores). */
+export function scaleAmount(quantity: number, batches: number): number {
+  const b = Number.isFinite(batches) && batches > 0 ? batches : 1
+  return Math.round((Math.max(0, quantity) * b + Number.EPSILON) * 1000) / 1000
+}
+
+/**
+ * An amount in a friendlier unit for reading off a scale: 0.25 kg → "250 g",
+ * 1.5 kg → "1.5 kg", 0.3 L → "300 ml". Other units are shown as they are.
+ */
+export function readableAmount(quantity: number, unit: string): string {
+  const q = Math.round(quantity * 1000) / 1000
+  const u = unit.trim().toLowerCase()
+  const small: Record<string, string> = { kg: 'g', l: 'ml', litre: 'ml', liter: 'ml' }
+  if (small[u] && q > 0 && q < 1) return `${Math.round(q * 1000 * 10) / 10} ${small[u]}`
+  return `${q} ${unit}`
+}
