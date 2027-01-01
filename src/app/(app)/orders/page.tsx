@@ -67,7 +67,14 @@ export default async function OrdersPage({ searchParams }: { searchParams: { sta
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <PageHeader title="Orders" subtitle="Everything customers have asked for" action={<LinkButton href="/orders/new">New order</LinkButton>} />
+      <PageHeader title="Orders" subtitle="Everything customers have asked for" action={
+          <div className="flex shrink-0 gap-2">
+            <LinkButton href="/orders/counter" variant="secondary">
+              🧾 Counter
+            </LinkButton>
+            <LinkButton href="/orders/new">New order</LinkButton>
+          </div>
+        } />
 
       <nav aria-label="Filter orders" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {FILTERS.map((f) => {
